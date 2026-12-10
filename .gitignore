@@ -21,6 +21,9 @@ mobile/android/local.properties
 mobile/android/key.properties
 *.jks
 
+# Rapports de verification (propres a chaque machine)
+outils/rapports/
+
 # Archives de partage (copies des fichiers suivis)
 *.zip
 

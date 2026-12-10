@@ -1,6 +1,11 @@
 # Fins de ligne normalisées pour le texte
 * text=auto
 
+# Scripts Windows : toujours en CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
 # Fichiers binaires : aucune conversion
 *.pdf binary
 *.png binary

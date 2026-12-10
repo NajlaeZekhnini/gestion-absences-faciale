@@ -5,10 +5,14 @@
       powershell -ExecutionPolicy Bypass -File .\outils\verifier_env.ps1
       powershell -ExecutionPolicy Bypass -File .\outils\verifier_env.ps1 -Complet   # + flutter doctor (plus lent)
 
+  Ou plus simplement : double-cliquer sur outils\verifier_env.cmd
+
   Chaque ligne affiche OK, ATTENTION ou A FAIRE.
   L'EMPREINTE en fin de rapport resume les versions : elle doit etre identique sur les deux machines.
+  Le rapport est aussi enregistre dans outils\rapports\rapport_<MACHINE>_<date>.txt
+  et la fenetre attend Entree avant de se fermer (option -SansPause pour l'eviter).
 #>
-param([switch]$Complet)
+param([switch]$Complet, [switch]$SansPause)
 
 $ErrorActionPreference = 'SilentlyContinue'
 $racine = Split-Path -Parent $PSScriptRoot
@@ -148,16 +152,32 @@ if ($commit) { Ajouter 'OK' 'Depot Git' "branche $branche, commit $commit"; [voi
 else { Ajouter 'ATTENTION' 'Depot Git' 'pas de depot Git dans ce dossier' }
 
 # --- Rapport -------------------------------------------------------------------
-Write-Host ""
-Write-Host "=== Rapport : $env:COMPUTERNAME, $(Get-Date -Format 'dd/MM/yyyy HH:mm') ===" -ForegroundColor Cyan
+$lignes = New-Object System.Collections.ArrayList
+function Sortie($texte, $couleur = 'Gray') { Write-Host $texte -ForegroundColor $couleur; [void]$script:lignes.Add($texte) }
+
+Sortie ""
+Sortie "=== Rapport : $env:COMPUTERNAME, $(Get-Date -Format 'dd/MM/yyyy HH:mm') ===" 'Cyan'
 foreach ($r in $resultats) {
     $couleur = switch ($r.Etat) { 'OK' { 'Green' } 'ATTENTION' { 'Yellow' } default { 'Red' } }
-    Write-Host ("[{0,-9}] {1,-22} {2}" -f $r.Etat, $r.Element, $r.Detail) -ForegroundColor $couleur
+    Sortie ("[{0,-9}] {1,-22} {2}" -f $r.Etat, $r.Element, $r.Detail) $couleur
 }
-Write-Host ""
+Sortie ""
 $texte = ($empreinte | Sort-Object) -join ' | '
-Write-Host "EMPREINTE : $texte" -ForegroundColor Cyan
-Write-Host "(comparez cette ligne entre les deux machines : elle doit etre identique)"
+Sortie "EMPREINTE : $texte" 'Cyan'
+Sortie "(comparez cette ligne entre les deux machines : elle doit etre identique)"
+Sortie ""
+if ($nbAFaire -eq 0) { Sortie "Environnement pret." 'Green' }
+else { Sortie "$nbAFaire point(s) a corriger." 'Red' }
+
+# Enregistrement du rapport dans un fichier texte
+$dossier = Join-Path $PSScriptRoot 'rapports'
+New-Item -ItemType Directory -Force $dossier | Out-Null
+$fichier = Join-Path $dossier ("rapport_{0}_{1}.txt" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyy-MM-dd_HHmm'))
+$lignes | Set-Content -Path $fichier -Encoding UTF8
 Write-Host ""
-if ($nbAFaire -eq 0) { Write-Host "Environnement pret." -ForegroundColor Green }
-else { Write-Host "$nbAFaire point(s) a corriger." -ForegroundColor Red }
+Write-Host "Rapport enregistre : $fichier" -ForegroundColor Cyan
+
+if (-not $SansPause) {
+    Write-Host ""
+    [void](Read-Host "Appuyez sur Entree pour fermer")
+}

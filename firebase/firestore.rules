@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Séances envoyées par l'application mobile
+    match /seances/{seanceId} {
+      // Un prof connecté crée une séance à son nom, en statut "en_attente"
+      allow create: if request.auth != null
+                    && request.resource.data.profUid == request.auth.uid
+                    && request.resource.data.statut == 'en_attente';
+      // Il ne lit que ses propres séances (pour voir le résultat)
+      allow read: if request.auth != null
+                  && resource.data.profUid == request.auth.uid;
+      // Seul le desktop (SDK Admin, qui ignore ces règles) modifie ou supprime
+      allow update, delete: if false;
+    }
+
+    // Listes de référence (matières, classes) : lecture seule pour les profs
+    match /{collection}/{docId} {
+      allow read: if request.auth != null
+                  && collection in ['matieres', 'classes'];
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,30 @@
+# Secrets : ne jamais publier
+desktop/secrets/
+*.env
+.env
+service-account*.json
+
+# Python
+desktop/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Firebase
+firebase-debug.log
+.firebase/
+
+# Flutter / Android
+mobile/build/
+mobile/.dart_tool/
+mobile/android/local.properties
+mobile/android/key.properties
+*.jks
+
+# Archives de partage (copies des fichiers suivis)
+*.zip
+
+# IDE / OS
+.idea/
+.vscode/
+Thumbs.db

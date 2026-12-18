@@ -1,20 +1,10 @@
-# Interface
 PySide6
-# Reconnaissance faciale
 insightface
 onnxruntime
 opencv-python
 numpy
-# Base de donnees
 SQLAlchemy
 psycopg[binary]
-alembic
-# Firebase
 firebase-admin
-# Planification, exports
-APScheduler
-reportlab
-openpyxl
-# Config et tests
 python-dotenv
 pytest

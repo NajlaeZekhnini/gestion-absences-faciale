@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.etudiants_page import EtudiantsPage
+
 
 class MainWindow(QMainWindow):
     def __init__(self, settings):
@@ -23,7 +25,7 @@ class MainWindow(QMainWindow):
 
         # 2) Les pages à droite (une seule visible à la fois)
         self.pages = QStackedWidget()
-        self.pages.addWidget(self._page_provisoire("Page Étudiants (en construction)"))
+        self.pages.addWidget(EtudiantsPage())
         self.pages.addWidget(self._page_provisoire("Page Enrôlement (étape 2)"))
         self.pages.addWidget(self._page_provisoire("Page Séances (étape 4)"))
 

@@ -1,9 +1,10 @@
 import logging
 import sys
 
-from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from config import ConfigError, load_settings, setup_logging
+from ui.main_window import MainWindow
 
 logger = logging.getLogger(__name__)
 
@@ -21,9 +22,7 @@ def main() -> int:
 
     logger.info("Configuration chargée (seuil = %s)", settings.seuil_similarite)
 
-    fenetre = QMainWindow()
-    fenetre.setWindowTitle("Suivi des présences")
-    fenetre.resize(900, 600)
+    fenetre = MainWindow(settings)
     fenetre.show()
 
     return app.exec()

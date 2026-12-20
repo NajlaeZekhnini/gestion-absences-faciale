@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from services import etudiants as service
 from ui.etudiants_page import EtudiantsPage
 
 
@@ -41,7 +42,10 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(centre)
 
         # 5) La barre d'état en bas
-        self.etat_postgres = QLabel("PostgreSQL : non connecté")
+        if service.base_accessible():
+            self.etat_postgres = QLabel("PostgreSQL : connecté ✅")
+        else:
+            self.etat_postgres = QLabel("PostgreSQL : non connecté ❌")
         self.etat_firebase = QLabel("Firebase : non configuré")
         self.statusBar().addPermanentWidget(self.etat_postgres)
         self.statusBar().addPermanentWidget(self.etat_firebase)

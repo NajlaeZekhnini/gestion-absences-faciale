@@ -1,3 +1,5 @@
+import logging
+
 from PySide6.QtCore import QSortFilterProxyModel, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
@@ -17,14 +19,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-# Fausses données, en attendant la base de KAN-15
-ETUDIANTS_FICTIFS = [
-    {"matricule": "E001", "nom": "Alaoui", "prenom": "Sara", "classe": "ITIRC4", "a_visage": True},
-    {"matricule": "E002", "nom": "Bennani", "prenom": "Youssef", "classe": "ITIRC4", "a_visage": False},
-    {"matricule": "E003", "nom": "Chafik", "prenom": "Imane", "classe": "ITIRC4", "a_visage": True},
-    {"matricule": "E004", "nom": "Douiri", "prenom": "Omar", "classe": "ITIRC4", "a_visage": False},
-    {"matricule": "E005", "nom": "El Idrissi", "prenom": "Salma", "classe": "ITIRC4", "a_visage": True},
-]
+from services import etudiants as service
+
+logger = logging.getLogger(__name__)
 
 COLONNES = ["Matricule", "Nom", "Prénom", "Classe", "Visage"]
 
@@ -62,23 +59,27 @@ class FiltreEtudiants(QSortFilterProxyModel):
 class EtudiantDialog(QDialog):
     """Petite fenêtre pour ajouter ou modifier un étudiant."""
 
-    def __init__(self, parent, matricules_existants, etudiant=None):
+    def __init__(self, parent, classes, matricules_existants, etudiant=None):
         super().__init__(parent)
         self.setWindowTitle("Modifier l'étudiant" if etudiant else "Ajouter un étudiant")
         self.matricules_existants = matricules_existants
 
-        # 1) Les 4 champs du formulaire
+        # 1) Les champs du formulaire
         self.champ_matricule = QLineEdit()
         self.champ_nom = QLineEdit()
         self.champ_prenom = QLineEdit()
-        self.champ_classe = QLineEdit()
+        self.champ_classe = QComboBox()
+        for classe in classes:
+            # texte affiché = nom de la classe ; donnée cachée = son id
+            self.champ_classe.addItem(classe["nom"], classe["id"])
 
         # 2) En modification : pré-remplir avec les valeurs actuelles
         if etudiant:
             self.champ_matricule.setText(etudiant["matricule"])
             self.champ_nom.setText(etudiant["nom"])
             self.champ_prenom.setText(etudiant["prenom"])
-            self.champ_classe.setText(etudiant["classe"])
+            position = self.champ_classe.findData(etudiant["classe_id"])
+            self.champ_classe.setCurrentIndex(position)
 
         formulaire = QFormLayout()
         formulaire.addRow("Matricule :", self.champ_matricule)
@@ -100,7 +101,7 @@ class EtudiantDialog(QDialog):
             "matricule": self.champ_matricule.text().strip(),
             "nom": self.champ_nom.text().strip(),
             "prenom": self.champ_prenom.text().strip(),
-            "classe": self.champ_classe.text().strip(),
+            "classe_id": self.champ_classe.currentData(),
         }
 
     def valider(self):
@@ -121,22 +122,21 @@ class EtudiantDialog(QDialog):
 class EtudiantsPage(QWidget):
     def __init__(self):
         super().__init__()
-        self.etudiants = [dict(e) for e in ETUDIANTS_FICTIFS]
+        self.etudiants = []
+        self.classes = []
 
-        # 1) Barre du haut : recherche + filtre par classe
+        # 1) Barre du haut : recherche + filtre par classe + boutons
         self.recherche = QLineEdit()
         self.recherche.setPlaceholderText("Rechercher (matricule, nom, prénom)...")
         self.filtre_classe = QComboBox()
+        self.bouton_ajouter = QPushButton("Ajouter")
+        self.bouton_modifier = QPushButton("Modifier")
+        self.bouton_supprimer = QPushButton("Supprimer")
 
         barre = QHBoxLayout()
         barre.addWidget(self.recherche)
         barre.addWidget(QLabel("Classe :"))
         barre.addWidget(self.filtre_classe)
-
-        # Boutons Ajouter / Modifier / Supprimer
-        self.bouton_ajouter = QPushButton("Ajouter")
-        self.bouton_modifier = QPushButton("Modifier")
-        self.bouton_supprimer = QPushButton("Supprimer")
         barre.addWidget(self.bouton_ajouter)
         barre.addWidget(self.bouton_modifier)
         barre.addWidget(self.bouton_supprimer)
@@ -162,7 +162,7 @@ class EtudiantsPage(QWidget):
         disposition.addLayout(barre)
         disposition.addWidget(self.tableau)
 
-        # 5) Relier la recherche et le filtre au tableau
+        # 5) Relier les signaux aux fonctions
         self.recherche.textChanged.connect(self.filtre.definir_texte)
         self.filtre_classe.currentTextChanged.connect(self.filtre.definir_classe)
         self.bouton_ajouter.clicked.connect(self.ajouter)
@@ -173,7 +173,15 @@ class EtudiantsPage(QWidget):
         self.rafraichir()
 
     def rafraichir(self):
-        """Remplit le tableau et la liste des classes à partir de self.etudiants."""
+        """Recharge les étudiants et les classes depuis la base, puis remplit le tableau."""
+        try:
+            self.etudiants = service.lister_etudiants()
+            self.classes = service.lister_classes()
+        except Exception as erreur:
+            logger.error("Lecture des étudiants impossible : %s", erreur)
+            QMessageBox.critical(self, "Base de données", "Impossible de lire les étudiants.")
+            self.etudiants, self.classes = [], []
+
         self.modele.removeRows(0, self.modele.rowCount())
         for e in self.etudiants:
             visage = "✅" if e["a_visage"] else "⚠️"
@@ -181,11 +189,11 @@ class EtudiantsPage(QWidget):
             self.modele.appendRow([QStandardItem(v) for v in valeurs])
 
         classe_actuelle = self.filtre_classe.currentText()
-        classes = sorted({e["classe"] for e in self.etudiants})
+        noms_classes = [c["nom"] for c in self.classes]
         self.filtre_classe.blockSignals(True)
         self.filtre_classe.clear()
-        self.filtre_classe.addItems(["Toutes"] + classes)
-        if classe_actuelle in classes:
+        self.filtre_classe.addItems(["Toutes"] + noms_classes)
+        if classe_actuelle in noms_classes:
             self.filtre_classe.setCurrentText(classe_actuelle)
         self.filtre_classe.blockSignals(False)
         self.filtre.definir_classe(self.filtre_classe.currentText())
@@ -203,25 +211,42 @@ class EtudiantsPage(QWidget):
                 return e
         return None
 
+    def enregistrer(self, action, *arguments):
+        """Lance une action du service et affiche un message clair en cas d'erreur."""
+        try:
+            action(*arguments)
+        except service.MatriculeEnDouble as erreur:
+            QMessageBox.warning(self, "Matricule en double", f"Le matricule {erreur} existe déjà.")
+        except Exception as erreur:
+            logger.error("Erreur base de données : %s", erreur)
+            QMessageBox.critical(self, "Base de données", "L'opération a échoué.")
+        self.rafraichir()
+
     def ajouter(self):
+        if not self.classes:
+            QMessageBox.warning(self, "Aucune classe", "Aucune classe n'existe dans la base.")
+            return
         matricules = {e["matricule"] for e in self.etudiants}
-        dialogue = EtudiantDialog(self, matricules)
+        dialogue = EtudiantDialog(self, self.classes, matricules)
         if dialogue.exec() == QDialog.Accepted:
-            nouveau = dialogue.valeurs()
-            nouveau["a_visage"] = False
-            self.etudiants.append(nouveau)
-            self.rafraichir()
+            v = dialogue.valeurs()
+            self.enregistrer(
+                service.ajouter_etudiant, v["matricule"], v["nom"], v["prenom"], v["classe_id"]
+            )
 
     def modifier(self):
         etudiant = self.etudiant_selectionne()
         if etudiant is None:
             return
         # Tous les matricules SAUF le sien (il peut garder son propre matricule)
-        matricules = {e["matricule"] for e in self.etudiants if e is not etudiant}
-        dialogue = EtudiantDialog(self, matricules, etudiant)
+        matricules = {e["matricule"] for e in self.etudiants if e["id"] != etudiant["id"]}
+        dialogue = EtudiantDialog(self, self.classes, matricules, etudiant)
         if dialogue.exec() == QDialog.Accepted:
-            etudiant.update(dialogue.valeurs())
-            self.rafraichir()
+            v = dialogue.valeurs()
+            self.enregistrer(
+                service.modifier_etudiant,
+                etudiant["id"], v["matricule"], v["nom"], v["prenom"], v["classe_id"],
+            )
 
     def supprimer(self):
         etudiant = self.etudiant_selectionne()
@@ -233,5 +258,4 @@ class EtudiantsPage(QWidget):
             f"Supprimer {etudiant['prenom']} {etudiant['nom']} ({etudiant['matricule']}) ?",
         )
         if reponse == QMessageBox.Yes:
-            self.etudiants.remove(etudiant)
-            self.rafraichir()
+            self.enregistrer(service.supprimer_etudiant, etudiant["id"])

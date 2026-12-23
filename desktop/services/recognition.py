@@ -2,6 +2,8 @@ import cv2
 import numpy as np
 from insightface.app import FaceAnalysis
 
+from services import etudiants
+
 SCORE_MINIMUM = 0.6
 
 
@@ -49,3 +51,24 @@ def visage_de_reference(image_bgr):
     if visage.det_score < SCORE_MINIMUM:
         raise PhotoRefusee(f"visage peu net (score {visage.det_score:.2f}, minimum {SCORE_MINIMUM})")
     return visage
+
+
+def enroler(etudiant_id, chemins):
+    """Analyse chaque photo, enregistre les empreintes des photos acceptées.
+
+    Renvoie (acceptees, refusees) :
+    acceptees = [chemin, ...]   refusees = [(chemin, motif), ...]
+    """
+    acceptees, refusees, vecteurs = [], [], []
+    for chemin in chemins:
+        try:
+            image = lire_image(chemin)
+            visage = visage_de_reference(image)
+            vecteurs.append(visage.normed_embedding.tolist())
+            acceptees.append(chemin)
+        except PhotoRefusee as motif:
+            refusees.append((chemin, str(motif)))
+
+    if vecteurs:
+        etudiants.ajouter_embeddings(etudiant_id, vecteurs)
+    return acceptees, refusees

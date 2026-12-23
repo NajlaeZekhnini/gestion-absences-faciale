@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from services import etudiants as service
+from ui.enrolement_page import EnrolementPage
 from ui.etudiants_page import EtudiantsPage
 
 
@@ -27,11 +28,11 @@ class MainWindow(QMainWindow):
         # 2) Les pages à droite (une seule visible à la fois)
         self.pages = QStackedWidget()
         self.pages.addWidget(EtudiantsPage())
-        self.pages.addWidget(self._page_provisoire("Page Enrôlement (étape 2)"))
+        self.pages.addWidget(EnrolementPage())
         self.pages.addWidget(self._page_provisoire("Page Séances (étape 4)"))
 
         # 3) Relier le menu aux pages
-        self.menu.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.menu.currentRowChanged.connect(self.changer_page)
         self.menu.setCurrentRow(0)
 
         # 4) Placer le menu et les pages côte à côte
@@ -49,6 +50,13 @@ class MainWindow(QMainWindow):
         self.etat_firebase = QLabel("Firebase : non configuré")
         self.statusBar().addPermanentWidget(self.etat_postgres)
         self.statusBar().addPermanentWidget(self.etat_firebase)
+
+    def changer_page(self, numero):
+        """Affiche la page choisie et recharge ses données (si elle sait le faire)."""
+        self.pages.setCurrentIndex(numero)
+        page = self.pages.currentWidget()
+        if hasattr(page, "rafraichir"):
+            page.rafraichir()
 
     def _page_provisoire(self, texte):
         etiquette = QLabel(texte)

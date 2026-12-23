@@ -1,4 +1,4 @@
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from db.models import Classe, Embedding, Etudiant
@@ -81,3 +81,24 @@ def supprimer_etudiant(etudiant_id) -> None:
         etudiant = session.get(Etudiant, etudiant_id)
         if etudiant is not None:
             session.delete(etudiant)
+
+
+def ajouter_embeddings(etudiant_id, vecteurs) -> None:
+    """Enregistre une ou plusieurs empreintes (listes de 512 nombres) pour un étudiant."""
+    with get_session() as session:
+        for vecteur in vecteurs:
+            session.add(Embedding(etudiant_id=etudiant_id, vecteur=vecteur))
+
+
+def compter_embeddings(etudiant_id) -> int:
+    """Nombre d'empreintes enregistrées pour un étudiant."""
+    with get_session() as session:
+        requete = select(func.count(Embedding.id)).where(Embedding.etudiant_id == etudiant_id)
+        return session.scalar(requete)
+
+
+def supprimer_embeddings(etudiant_id) -> int:
+    """Supprime toutes les empreintes d'un étudiant. Renvoie combien ont été supprimées."""
+    with get_session() as session:
+        resultat = session.execute(delete(Embedding).where(Embedding.etudiant_id == etudiant_id))
+        return resultat.rowcount

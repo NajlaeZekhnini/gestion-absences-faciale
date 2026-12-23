@@ -102,3 +102,21 @@ def supprimer_embeddings(etudiant_id) -> int:
     with get_session() as session:
         resultat = session.execute(delete(Embedding).where(Embedding.etudiant_id == etudiant_id))
         return resultat.rowcount
+
+
+def embeddings_de_classe(classe_id):
+    """Toutes les empreintes des étudiants d'une classe.
+
+    Renvoie (ids, vecteurs) : une ligne par empreinte.
+    ids = [etudiant_id, ...]   vecteurs = [[512 nombres], ...]
+    """
+    requete = (
+        select(Embedding.etudiant_id, Embedding.vecteur)
+        .join(Etudiant, Embedding.etudiant_id == Etudiant.id)
+        .where(Etudiant.classe_id == classe_id)
+    )
+    with get_session() as session:
+        lignes = session.execute(requete).all()
+    ids = [etudiant_id for etudiant_id, _ in lignes]
+    vecteurs = [vecteur for _, vecteur in lignes]
+    return ids, vecteurs

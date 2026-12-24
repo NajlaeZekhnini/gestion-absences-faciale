@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    ARRAY, CheckConstraint, DateTime, Float, ForeignKey, String, UniqueConstraint
+    ARRAY, CheckConstraint, DateTime, Float, ForeignKey, String, Text,
+    UniqueConstraint
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -75,6 +76,7 @@ class Seance(Base):
     date: Mapped[datetime] = mapped_column(DateTime)
     statut: Mapped[str] = mapped_column(String(20), default="en_attente")
     nb_inconnus: Mapped[int] = mapped_column(default=0)
+    erreur: Mapped[str | None] = mapped_column(Text)  # message si statut = "erreur"
 
     classe: Mapped["Classe"] = relationship()
     matiere: Mapped["Matiere"] = relationship()

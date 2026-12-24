@@ -3,11 +3,12 @@ service firebase.storage {
   match /b/{bucket}/o {
     // Photos d'une séance : seances/{seanceId}/{fichier}
     match /seances/{seanceId}/{fichier} {
-      allow create: if request.auth != null
+      // Pas d'authentification (KAN-30) : accès fermé après la soutenance
+      allow create: if request.time < timestamp.date(2027, 7, 31)
                     && request.resource.contentType.matches('image/.*')
                     && request.resource.size < 10 * 1024 * 1024;  // 10 Mo max
-      allow read: if request.auth != null;
-      allow update, delete: if false;
+      // Seul le desktop (SDK Admin, qui ignore ces règles) lit et supprime les photos
+      allow read, update, delete: if false;
     }
   }
 }

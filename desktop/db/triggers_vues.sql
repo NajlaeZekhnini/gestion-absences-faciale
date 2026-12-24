@@ -51,3 +51,17 @@ FROM etudiants e
 JOIN classes c ON c.id = e.classe_id
 LEFT JOIN presences p ON p.etudiant_id = e.id
 GROUP BY e.id, e.matricule, e.nom, e.prenom, c.nom;
+
+-- VUE 3 : la liste des séances avec le nombre de présents et d'absents (KAN-34)
+CREATE OR REPLACE VIEW v_seances AS
+SELECT s.id, s.date, c.nom AS classe, m.nom AS matiere,
+       pr.prenom || ' ' || pr.nom AS prof,
+       s.statut, s.erreur, s.nb_inconnus,
+       COUNT(p.id) FILTER (WHERE p.statut = 'present') AS nb_presents,
+       COUNT(p.id) FILTER (WHERE p.statut = 'absent') AS nb_absents
+FROM seances s
+JOIN classes c  ON c.id = s.classe_id
+JOIN matieres m ON m.id = s.matiere_id
+JOIN profs pr   ON pr.id = s.prof_id
+LEFT JOIN presences p ON p.seance_id = s.id
+GROUP BY s.id, c.nom, m.nom, pr.prenom, pr.nom;

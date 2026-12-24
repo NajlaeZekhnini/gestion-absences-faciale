@@ -12,6 +12,7 @@ from services import etudiants as service
 from services.ecoute_seances import EcouteSeances
 from ui.enrolement_page import EnrolementPage
 from ui.etudiants_page import EtudiantsPage
+from ui.seances_page import SeancesPage
 
 
 class MainWindow(QMainWindow):
@@ -30,7 +31,8 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(EtudiantsPage())
         self.pages.addWidget(EnrolementPage())
-        self.pages.addWidget(self._page_provisoire("Page Séances (étape 4)"))
+        self.page_seances = SeancesPage()
+        self.pages.addWidget(self.page_seances)
 
         # 3) Relier le menu aux pages
         self.menu.currentRowChanged.connect(self.changer_page)
@@ -56,6 +58,7 @@ class MainWindow(QMainWindow):
         self.ecoute = EcouteSeances(self)
         self.ecoute.etat_change.connect(self.etat_firebase.setText)
         self.ecoute.start()
+        self.ecoute.seance_traitee.connect(self.page_seances.rafraichir)
 
     def closeEvent(self, evenement):
         """Arrête l'écoute de Firebase quand on ferme la fenêtre."""

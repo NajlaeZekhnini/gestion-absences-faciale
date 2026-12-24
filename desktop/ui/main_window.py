@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from services import etudiants as service
+from services.ecoute_seances import EcouteSeances
 from ui.enrolement_page import EnrolementPage
 from ui.etudiants_page import EtudiantsPage
 
@@ -47,9 +48,19 @@ class MainWindow(QMainWindow):
             self.etat_postgres = QLabel("PostgreSQL : connecté ✅")
         else:
             self.etat_postgres = QLabel("PostgreSQL : non connecté ❌")
-        self.etat_firebase = QLabel("Firebase : non configuré")
+        self.etat_firebase = QLabel("Firebase : connexion...")
         self.statusBar().addPermanentWidget(self.etat_postgres)
         self.statusBar().addPermanentWidget(self.etat_firebase)
+
+        # 6) Écouter Firebase en arrière-plan
+        self.ecoute = EcouteSeances(self)
+        self.ecoute.etat_change.connect(self.etat_firebase.setText)
+        self.ecoute.start()
+
+    def closeEvent(self, evenement):
+        """Arrête l'écoute de Firebase quand on ferme la fenêtre."""
+        self.ecoute.arreter()
+        super().closeEvent(evenement)
 
     def changer_page(self, numero):
         """Affiche la page choisie et recharge ses données (si elle sait le faire)."""

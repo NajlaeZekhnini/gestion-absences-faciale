@@ -1,6 +1,5 @@
 """Crée les tables et insère des données de test. ATTENTION : vide tout avant."""
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 from sqlalchemy import text
@@ -8,9 +7,9 @@ from sqlalchemy import text
 from db.models import (
     Base, Classe, Embedding, Etudiant, Matiere, Presence, Prof, Seance
 )
-from db.session import engine, get_session
+from db.schema import appliquer_schema
+from db.session import get_session
 
-SQL_FILE = Path(__file__).parent / "db" / "triggers_vues.sql"
 NOMS = ["Alami", "Bennani", "Chraibi", "Daoudi", "El Fassi",
         "Filali", "Guessous", "Hamdi", "Idrissi", "Jabri"]
 PRENOMS = ["Sara", "Youssef", "Imane", "Omar", "Salma",
@@ -25,9 +24,7 @@ def faux_embedding(rng) -> list[float]:
 
 def main() -> None:
     # Créer les tables, puis les triggers et les vues
-    Base.metadata.create_all(engine)
-    with engine.begin() as connexion:
-        connexion.exec_driver_sql(SQL_FILE.read_text(encoding="utf-8"))
+    appliquer_schema()
 
     rng = np.random.default_rng(42)
 

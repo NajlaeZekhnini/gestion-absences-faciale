@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'firebase_options.dart';
 
@@ -154,20 +157,22 @@ class _ChoixSeancePageState extends State<ChoixSeancePage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SeanceChoisiePage(prof: _prof!, classe: _classe!, matiere: _matiere!),
+        builder: (_) => PhotosPage(prof: _prof!, classe: _classe!, matiere: _matiere!),
       ),
     );
   }
 }
 
-// 6) L'écran suivant (provisoire) : il affiche les 3 choix.
-//    La prise des photos sera ajoutée ici dans KAN-49.
-class SeanceChoisiePage extends StatelessWidget {
+// 6) L'écran des photos (KAN-49) : prendre 1 à 3 photos, puis les envoyer.
+const int nbPhotosMax = 3;
+const int tailleMax = 900 * 1024; // la même limite que dans firestore.rules (900 Ko)
+
+class PhotosPage extends StatefulWidget {
   final Choix prof;
   final Choix classe;
   final Choix matiere;
 
-  const SeanceChoisiePage({
+  const PhotosPage({
     super.key,
     required this.prof,
     required this.classe,
@@ -175,18 +180,212 @@ class SeanceChoisiePage extends StatelessWidget {
   });
 
   @override
+  State<PhotosPage> createState() => _PhotosPageState();
+}
+
+class _PhotosPageState extends State<PhotosPage> {
+  final List<Uint8List> _photos = [];
+  bool _envoiEnCours = false;
+
+  // Prendre une photo (caméra) ou en choisir une (galerie / fichier sur PC).
+  Future<void> _ajouterPhoto(ImageSource source) async {
+    final photo = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 70,
+    );
+    if (photo == null) return; // le prof a annulé
+    final octets = await photo.readAsBytes();
+    if (!mounted) return;
+    if (octets.length > tailleMax) {
+      _message('Photo trop lourde (plus de 900 Ko). Choisissez-en une autre.');
+      return;
+    }
+    setState(() => _photos.add(octets));
+  }
+
+  // Envoyer : 1) les photos, 2) la séance avec le statut en_attente.
+  Future<void> _envoyer() async {
+    setState(() => _envoiEnCours = true);
+    try {
+      final seance = FirebaseFirestore.instance.collection('seances').doc();
+      for (var numero = 1; numero <= _photos.length; numero++) {
+        await seance.collection('photos').doc('$numero').set({
+          'image': Blob(_photos[numero - 1]),
+        });
+      }
+      await seance.set({
+        'profId': widget.prof.id,
+        'classeId': widget.classe.id,
+        'matiereId': widget.matiere.id,
+        'statut': 'en_attente',
+        'creeLe': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => ResultatPage(seanceId: seance.id)),
+      );
+    } catch (erreur) {
+      if (!mounted) return;
+      _message("L'envoi a échoué : $erreur");
+      setState(() => _envoiEnCours = false);
+    }
+  }
+
+  void _message(String texte) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final peutAjouter = _photos.length < nbPhotosMax && !_envoiEnCours;
     return Scaffold(
-      appBar: AppBar(title: const Text('Séance choisie')),
+      appBar: AppBar(title: const Text('Photos de la classe')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          ListTile(leading: const Icon(Icons.person), title: const Text('Professeur'), subtitle: Text(prof.libelle)),
-          ListTile(leading: const Icon(Icons.groups), title: const Text('Classe'), subtitle: Text(classe.libelle)),
-          ListTile(leading: const Icon(Icons.menu_book), title: const Text('Matière'), subtitle: Text(matiere.libelle)),
-          const SizedBox(height: 24),
-          const Text('Prochaine étape : prendre les photos (KAN-49).', textAlign: TextAlign.center),
+          // a) Le rappel des 3 choix
+          Text('${widget.prof.libelle} · ${widget.classe.libelle} · ${widget.matiere.libelle}',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 16),
+          // b) Les 2 boutons pour ajouter une photo
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: peutAjouter ? () => _ajouterPhoto(ImageSource.camera) : null,
+                  icon: const Icon(Icons.photo_camera),
+                  label: const Text('Prendre une photo'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: peutAjouter ? () => _ajouterPhoto(ImageSource.gallery) : null,
+                  icon: const Icon(Icons.photo_library),
+                  label: const Text('Choisir une photo'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('${_photos.length} / $nbPhotosMax photo(s)', textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          // c) Les photos ajoutées, avec une croix pour en retirer une
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (var i = 0; i < _photos.length; i++)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.memory(_photos[i], width: 150, height: 150, fit: BoxFit.cover),
+                    ),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: IconButton.filled(
+                        onPressed: _envoiEnCours ? null : () => setState(() => _photos.removeAt(i)),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 32),
+          // d) Le bouton Envoyer : actif seulement s'il y a au moins 1 photo
+          FilledButton.icon(
+            onPressed: _photos.isNotEmpty && !_envoiEnCours ? _envoyer : null,
+            icon: _envoiEnCours
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send),
+            label: Text(_envoiEnCours ? 'Envoi en cours...' : 'Envoyer'),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+// 7) L'écran du résultat : il écoute la séance et s'actualise tout seul.
+class ResultatPage extends StatelessWidget {
+  final String seanceId;
+
+  const ResultatPage({super.key, required this.seanceId});
+
+  @override
+  Widget build(BuildContext context) {
+    final seance = FirebaseFirestore.instance.collection('seances').doc(seanceId);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Résultat de la séance')),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: seance.snapshots(),
+        builder: (context, etat) {
+          final donnees = etat.data?.data();
+          final statut = donnees?['statut'] ?? 'en_attente';
+
+          // a) Le desktop a fini : on affiche le résultat.
+          if (statut == 'traitee') {
+            final resultat = Map<String, dynamic>.from(donnees?['resultat'] ?? {});
+            final absents = List<String>.from(
+              (resultat['absents'] ?? []).map((nom) => '$nom'),
+            );
+            return ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green, size: 64),
+                const SizedBox(height: 12),
+                Text('Présents : ${resultat['nbPresents'] ?? '?'}',
+                    textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+                Text('Absents : ${resultat['nbAbsents'] ?? absents.length}',
+                    textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+                if (resultat['nonReconnus'] != null)
+                  Text('Visages non reconnus : ${resultat['nonReconnus']}', textAlign: TextAlign.center),
+                const Divider(height: 32),
+                for (final nom in absents)
+                  ListTile(leading: const Icon(Icons.person_off), title: Text(nom)),
+                if (absents.isEmpty) const Text('Aucun absent.', textAlign: TextAlign.center),
+              ],
+            );
+          }
+
+          // b) Le desktop a eu un problème : un message clair.
+          if (statut == 'erreur') {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error, color: Colors.red, size: 64),
+                    const SizedBox(height: 12),
+                    Text("La séance n'a pas pu être traitée.\n${donnees?['erreur'] ?? ''}",
+                        textAlign: TextAlign.center),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          // c) Sinon (en_attente ou en_cours) : on attend.
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(statut == 'en_cours'
+                    ? 'Reconnaissance en cours...'
+                    : "Photos envoyées. En attente de l'ordinateur..."),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
